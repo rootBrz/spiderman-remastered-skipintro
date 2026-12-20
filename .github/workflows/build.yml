@@ -1,0 +1,37 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # gh release create
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Build
+        run: x86_64-w64-mingw32-gcc -shared -O2 -s -Wall -Wextra -Werror -static-libgcc -o SkipIntro.asi skipintro.c
+
+      - name: Package
+        run: zip SkipIntro.zip SkipIntro.asi && unzip -l SkipIntro.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkipIntro
+          path: SkipIntro.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" SkipIntro.zip --title "$GITHUB_REF_NAME" --generate-notes
