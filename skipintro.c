@@ -97,6 +97,14 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         return TRUE;
     DisableThreadLibraryCalls(inst);
 
+    // The crash handler (crs-handler.exe) also imports winmm, so an ASI loader
+    // brings us in there too, where we would overwrite the game's log.
+    char exe[MAX_PATH] = "";
+    GetModuleFileNameA(NULL, exe, sizeof exe);
+    const char *name = strrchr(exe, '\\');
+    if (_stricmp(name ? name + 1 : exe, "Spider-Man.exe"))
+        return TRUE;
+
     BYTE bytes[64], mask[64];
     int len = parse_signature(SIGNATURE, bytes, mask, sizeof bytes);
     int count;
@@ -117,7 +125,10 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
         return TRUE;
     }
     DWORD old;
-    VirtualProtect(jz, sizeof PATCHED, PAGE_EXECUTE_READWRITE, &old);
+    if (!VirtualProtect(jz, sizeof PATCHED, PAGE_EXECUTE_READWRITE, &old)) {
+        log_result(inst, "SkipIntro: VirtualProtect failed (error %lu), nothing patched", GetLastError());
+        return TRUE;
+    }
     memcpy(jz, PATCHED, sizeof PATCHED);
     VirtualProtect(jz, sizeof PATCHED, old, &old);
     FlushInstructionCache(GetCurrentProcess(), jz, sizeof PATCHED);
